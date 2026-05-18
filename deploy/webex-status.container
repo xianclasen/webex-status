@@ -1,0 +1,50 @@
+# Podman Quadlet unit for the Webex presence wall display.
+#
+# Install (rootless, recommended) on the Fedora Server:
+#   mkdir -p ~/.config/containers/systemd
+#   cp deploy/webex-status.container ~/.config/containers/systemd/
+#   loginctl enable-linger "$USER"          # start at boot without a login
+#   systemctl --user daemon-reload
+#   systemctl --user start webex-status
+#
+# See README.md for building the image and creating the Podman secret.
+
+[Unit]
+Description=Webex presence wall display
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=localhost/webex-status:latest
+ContainerName=webex-status
+PublishPort=8080:8080
+
+# Bot token via a Podman secret, exposed to the app as $WEBEX_TOKEN.
+# Create it first:  printf %s 'TOKEN' | podman secret create webex_token -
+Secret=webex_token,type=env,target=WEBEX_TOKEN
+
+# Non-secret config. PERSON is required; the rest are optional tuning knobs.
+Environment=PERSON=you@example.com
+# Environment=POLL_TTL_SECONDS=10
+
+# Add/remove photos on the host without rebuilding the image.
+Volume=%h/webex-status/images:/app/static/images:ro,Z
+
+# Drop privileges further than the non-root user already in the image.
+NoNewPrivileges=true
+DropCapability=ALL
+
+# Health check defined here: Podman builds OCI images, which ignore the
+# image's own HEALTHCHECK instruction.
+HealthCmd=python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status==200 else 1)"
+HealthInterval=30s
+HealthRetries=3
+HealthTimeout=4s
+
+[Service]
+Restart=always
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

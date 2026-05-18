@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Presence</title>
+    <style>
+        :root {
+            --busy-bg: #c0140f;
+            --photo-interval: 5s;
+        }
+        html, body {
+            margin: 0;
+            height: 100%;
+            background: #000;
+            overflow: hidden;
+            font-family: system-ui, sans-serif;
+        }
+        /* Two stacked layers we crossfade between. */
+        .layer {
+            position: absolute;
+            inset: 0;
+            background-size: cover;
+            background-position: center;
+            opacity: 0;
+            transition: opacity 1.2s ease-in-out;
+        }
+        .layer.visible { opacity: 1; }
+
+        #overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            background: var(--busy-bg);
+            color: #fff;
+            font-size: 5rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.6s ease-in-out;
+        }
+        #overlay.show { opacity: 1; }
+
+        /* Small, unobtrusive corner badge shown only when something is wrong
+           so the wall keeps looking normal but you can tell it is stale. */
+        #fault {
+            position: absolute;
+            bottom: 10px;
+            right: 12px;
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background: #ffae00;
+            opacity: 0;
+            transition: opacity 0.4s;
+            box-shadow: 0 0 6px rgba(0,0,0,0.6);
+        }
+        #fault.show { opacity: 0.85; }
+    </style>
+</head>
+<body>
+    <div id="layerA" class="layer"></div>
+    <div id="layerB" class="layer"></div>
+    <div id="overlay"><span id="overlayText"></span></div>
+    <div id="fault" title="Webex status unavailable"></div>
+
+    <script>
+    (() => {
+        "use strict";
+
+        const PHOTO_INTERVAL_MS = 5000;
+        const STATUS_POLL_MS = 4000;
+        const RELOAD_FALLBACK_MS = 60 * 60 * 1000; // hard refresh hourly
+
+        const layers = [document.getElementById("layerA"),
+                        document.getElementById("layerB")];
+        const overlay = document.getElementById("overlay");
+        const overlayText = document.getElementById("overlayText");
+        const fault = document.getElementById("fault");
+
+        let images = [];
+        let imgIndex = 0;
+        let frontLayer = 0;
+        let slideTimer = null;
+        let busy = false;
+
+        function shuffle(a) {
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+            return a;
+        }
+
+        function showNextPhoto() {
+            if (images.length === 0) return;
+            const url = images[imgIndex];
+            imgIndex = (imgIndex + 1) % images.length;
+            if (imgIndex === 0) shuffle(images); // reshuffle each full cycle
+
+            const pre = new Image();
+            pre.onload = () => {
+                const back = 1 - frontLayer;
+                layers[back].style.backgroundImage = `url("${url}")`;
+                layers[back].classList.add("visible");
+                layers[frontLayer].classList.remove("visible");
+                frontLayer = back;
+            };
+            pre.src = url;
+        }
+
+        function startSlideshow() {
+            if (slideTimer || images.length === 0) return;
+            showNextPhoto();
+            slideTimer = setInterval(showNextPhoto, PHOTO_INTERVAL_MS);
+        }
+
+        async function loadImages() {
+            try {
+                const r = await fetch("/api/images", { cache: "no-store" });
+                const data = await r.json();
+                images = shuffle(data.images || []);
+            } catch (e) {
+                images = [];
+            }
+        }
+
+        function applyStatus(state, label) {
+            if (state === "busy") {
+                busy = true;
+                overlayText.textContent = label || "BUSY";
+                overlay.classList.add("show");
+            } else {
+                busy = false;
+                overlay.classList.remove("show");
+            }
+            fault.classList.toggle("show", state === "error");
+        }
+
+        async function pollStatus() {
+            try {
+                const r = await fetch("/api/status", { cache: "no-store" });
+                const data = await r.json();
+                applyStatus(data.state, data.label);
+            } catch (e) {
+                // Network/server hiccup: surface the badge, keep the photos.
+                fault.classList.add("show");
+            }
+        }
+
+        (async () => {
+            await loadImages();
+            startSlideshow();
+            await pollStatus();
+            setInterval(pollStatus, STATUS_POLL_MS);
+            // Self-heal a long-lived kiosk tab (memory, dropped JS, etc.).
+            setTimeout(() => location.reload(), RELOAD_FALLBACK_MS);
+        })();
+    })();
+    </script>
+</body>
+</html>

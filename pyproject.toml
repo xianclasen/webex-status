@@ -1,12 +1,13 @@
 [project]
 name = "webex-status"
-version = "0.1.0"
-description = "A Flask web server that provides webex status when a user is in a meeting, and displays full-screen images when they are not. "
+version = "0.2.0"
+description = "Flask wall display that mirrors a Webex presence: a busy overlay when on a call/meeting/presenting, a photo slideshow otherwise."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "dotenv>=0.9.9",
     "flask>=3.1.1",
     "httpx>=0.28.1",
-    "ipython>=9.3.0",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "gunicorn>=23.0",
 ]

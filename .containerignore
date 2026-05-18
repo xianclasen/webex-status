@@ -1,0 +1,10 @@
+.git
+.venv
+.env
+*.env
+__pycache__/
+*.py[oc]
+static/images/*
+deploy/
+README.md
+.python-version
